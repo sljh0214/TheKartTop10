@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Kart Top 10</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>if(!window.THREE)document.write('<script src="three.min.js"><\/script>');</script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b1020;
+    font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; color:#fff; }
+  #game-canvas { position:fixed; inset:0; display:block; }
+
+  /* ---------- 메뉴 ---------- */
+  #menu {
+    position:fixed; inset:0; z-index:20;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:radial-gradient(1200px 700px at 50% 20%, #23306b 0%, #0b1020 70%);
+    text-align:center; padding:20px;
+  }
+  #menu h1 {
+    font-size:56px; letter-spacing:2px;
+    background:linear-gradient(90deg,#ffd76a,#ff7a59,#c86bff,#6ad2ff);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    margin-bottom:6px;
+  }
+  #menu .sub { color:#9fb0d8; margin-bottom:22px; font-size:15px; }
+  #names {
+    width:min(560px,92vw); height:200px; resize:vertical;
+    background:rgba(10,16,40,.85); color:#fff; border:2px solid #3b4a86;
+    border-radius:12px; padding:14px 16px; font-size:16px; line-height:1.6; outline:none;
+  }
+  #names:focus { border-color:#ffd76a; }
+  .menu-row { display:flex; gap:12px; margin-top:16px; flex-wrap:wrap; justify-content:center; align-items:center; }
+  button {
+    cursor:pointer; border:none; border-radius:10px; padding:12px 26px;
+    font-size:17px; font-weight:bold; color:#1a1030;
+    background:linear-gradient(180deg,#ffd76a,#ff9f43);
+    box-shadow:0 4px 18px rgba(255,160,60,.35);
+    transition:transform .08s ease;
+  }
+  button:hover { transform:translateY(-2px); }
+  button.ghost { background:rgba(255,255,255,.08); color:#cfd8ff; box-shadow:none; border:1px solid #3b4a86; }
+  #count-info { margin-top:12px; font-size:14px; color:#8fa0cc; }
+  #menu-error { margin-top:10px; color:#ff7a7a; font-size:15px; min-height:22px; font-weight:bold; }
+  .pmode { display:flex; align-items:center; gap:8px; font-size:15px; color:#cfd8ff;
+    background:rgba(255,255,255,.06); border:1px solid #3b4a86; border-radius:10px; padding:10px 16px; cursor:pointer; }
+  .pmode input { width:18px; height:18px; accent-color:#ffd76a; cursor:pointer; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; z-index:10; pointer-events:none; display:none; }
+  #board {
+    position:absolute; top:14px; left:14px; width:290px;
+    background:rgba(8,12,30,.72); border:1px solid #33406f; border-radius:12px;
+    padding:10px 12px; backdrop-filter:blur(4px);
+  }
+  #board h3 { font-size:14px; color:#ffd76a; margin-bottom:8px; letter-spacing:1px; }
+  .brow { display:flex; align-items:center; gap:8px; font-size:13px; padding:2.5px 0; }
+  .brow .rk { width:30px; text-align:right; color:#8fa0cc; font-variant-numeric:tabular-nums; font-weight:bold; }
+  .brow .nm { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .brow .it { width:24px; text-align:center; font-size:14px; }
+  .brow .pg { width:64px; height:7px; background:#20294d; border-radius:4px; overflow:hidden; }
+  .brow .pg i { display:block; height:100%; background:linear-gradient(90deg,#6ad2ff,#ffd76a); }
+  .brow.fin .nm { color:#7dff9c; }
+  .brow.me .nm { color:#ffd76a; }
+  #timer {
+    position:absolute; top:14px; left:50%; transform:translateX(-50%);
+    background:rgba(8,12,30,.72); border:1px solid #33406f; border-radius:12px;
+    padding:8px 22px; font-size:22px; font-weight:bold; font-variant-numeric:tabular-nums;
+  }
+  #mapinfo {
+    position:absolute; top:14px; right:14px; text-align:right;
+    background:rgba(8,12,30,.72); border:1px solid #33406f; border-radius:12px;
+    padding:10px 14px; font-size:13px; color:#9fb0d8; line-height:1.5;
+  }
+  #mapinfo b { color:#ffd76a; }
+  #controls-hint {
+    position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
+    font-size:12px; color:#7688b8; background:rgba(8,12,30,.6);
+    padding:6px 14px; border-radius:8px; white-space:nowrap;
+  }
+  #abort-btn { position:absolute; bottom:12px; right:14px; pointer-events:auto; padding:8px 16px; font-size:13px; }
+  #feed { position:absolute; left:14px; bottom:56px; display:flex; flex-direction:column-reverse; gap:4px; max-width:340px; }
+  .feed-row { background:rgba(8,12,30,.78); border-left:3px solid #ffd76a; padding:5px 10px;
+    font-size:13px; border-radius:6px; animation:slideIn .25s ease; }
+  .feed-row.bad { border-left-color:#ff7a7a; }
+  .feed-row.good { border-left-color:#7dff9c; }
+  @keyframes slideIn { from{transform:translateX(-24px);opacity:0;} to{transform:none;opacity:1;} }
+  #player-item {
+    position:absolute; bottom:56px; left:50%; transform:translateX(-50%);
+    background:rgba(8,12,30,.8); border:2px solid #ffd76a; border-radius:12px;
+    padding:8px 18px; font-size:15px; font-weight:bold; display:none;
+  }
+
+  #countdown {
+    position:fixed; inset:0; z-index:15; display:none;
+    align-items:center; justify-content:center;
+    font-size:150px; font-weight:900; color:#ffd76a;
+    text-shadow:0 0 60px rgba(255,180,60,.6); pointer-events:none;
+  }
+  #finish-flash {
+    position:fixed; top:36%; left:50%; transform:translate(-50%,-50%); z-index:16;
+    font-size:52px; font-weight:900; pointer-events:none; opacity:0; text-align:center;
+    text-shadow:0 4px 30px rgba(0,0,0,.6); white-space:nowrap;
+  }
+  #finish-flash.show { animation:flashPop 1.5s ease; }
+  @keyframes flashPop {
+    0%{opacity:0; transform:translate(-50%,-50%) scale(.3);}
+    12%{opacity:1; transform:translate(-50%,-50%) scale(1.18);}
+    24%{transform:translate(-50%,-50%) scale(1);}
+    72%{opacity:1;}
+    100%{opacity:0; transform:translate(-50%,-62%) scale(1);}
+  }
+
+  /* ---------- 결과 ---------- */
+  #results { position:fixed; inset:0; z-index:25; display:none; align-items:center; justify-content:center; background:rgba(5,8,20,.82); }
+  #results .panel {
+    width:min(520px,94vw); max-height:88vh; overflow:auto;
+    background:linear-gradient(180deg,#1b2450,#101634);
+    border:1px solid #46529a; border-radius:18px; padding:26px 30px; text-align:center;
+  }
+  #results h2 { font-size:30px; color:#ffd76a; margin-bottom:4px; }
+  #results .rs-sub { color:#9fb0d8; font-size:14px; margin-bottom:18px; }
+  .rrow { display:flex; align-items:center; gap:10px; padding:8px 12px; margin:5px 0;
+    background:rgba(255,255,255,.05); border-radius:10px; font-size:16px; text-align:left; }
+  .rrow .medal { width:52px; text-align:center; font-size:19px; font-weight:bold; white-space:nowrap; }
+  .rrow .rname { flex:1; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rrow .rtime { color:#9fd8ff; font-variant-numeric:tabular-nums; font-size:14px; }
+  .rrow.r1 { background:linear-gradient(90deg,rgba(255,215,106,.28),rgba(255,215,106,.05)); }
+  .rrow.r2 { background:linear-gradient(90deg,rgba(200,200,220,.22),rgba(200,200,220,.04)); }
+  .rrow.r3 { background:linear-gradient(90deg,rgba(205,127,50,.25),rgba(205,127,50,.05)); }
+  #results .menu-row { margin-top:18px; }
+</style>
+</head>
+<body>
+
+<!-- ================= 메뉴 ================= -->
+<div id="menu">
+  <h1>🏁 THE KART TOP 10</h1>
+  <div class="sub">참가자 명단을 입력하면, 포장도로 레이스맵에서 카트들이 아이템 전쟁을 벌여 <b>Top 10</b>을 선발합니다!</div>
+  <textarea id="names" placeholder="한 줄에 한 명씩, 또는 쉼표(,)로 구분해 입력&#10;예)&#10;김철수&#10;이영희&#10;박민준"></textarea>
+  <div id="count-info">입력된 참가자: <b id="cnt">0</b> 명 (최소 1명 ~ 최대 100명)</div>
+  <div id="menu-error"></div>
+  <div class="menu-row">
+    <button id="start-btn">🏎️ 레이스 시작!</button>
+    <button id="rand-btn" class="ghost">🎲 랜덤 이름 10개로 테스트</button>
+    <button id="clear-btn" class="ghost">지우기</button>
+  </div>
+  <div class="menu-row">
+    <label class="pmode"><input type="checkbox" id="pmode"> 🎮 <b>내가 직접 조종</b> (1번째 명단이 내 카트 · 방향키 조종, Space 아이템)</label>
+  </div>
+</div>
+
+<!-- ================= HUD ================= -->
+<div id="hud">
+  <div id="board"><h3>🏆 LIVE 순위 TOP 10</h3><div id="board-rows"></div></div>
+  <div id="timer">0.00</div>
+  <div id="mapinfo"></div>
+  <div id="feed"></div>
+  <div id="player-item"></div>
+  <div id="controls-hint"></div>
+  <button id="abort-btn" class="ghost">중단</button>
+</div>
+<div id="countdown"></div>
+<div id="finish-flash"></div>
+
+<!-- ================= 결과 ================= -->
+<div id="results">
+  <div class="panel">
+    <h2 id="rs-title">🏆 TOP 10 선발 결과</h2>
+    <div class="rs-sub" id="rs-sub"></div>
+    <div id="rs-rows"></div>
+    <div class="menu-row">
+      <button id="again-btn">🔁 새 명단으로 다시</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   The Kart Top 10  (v2 : 포장도로 레이스맵 + 카트라이더 아이템)
+   ============================================================ */
+
+const $ = id => document.getElementById(id);
+const MIN_N = 1, MAX_N = 100;
+const ROAD_HALF = 9;
+const ITEM_TYPES = ['banana','water','rocket'];
+const ITEM_EMOJI = {banana:'🍌', water:'💧', rocket:'🚀'};
+const ITEM_NAME  = {banana:'바나나', water:'물폭탄', rocket:'로켓'};
+let lastThemeName='';
+
+/* ---------- 명단 파싱 & 검증 ---------- */
+function parseNames(text){
+  return text.split(/[\n,;\t]+/).map(s=>s.trim()).filter(s=>s.length>0);
+}
+function updateCount(){
+  const n = parseNames($('names').value).length;
+  $('cnt').textContent = n;
+  $('cnt').style.color = (n>=MIN_N && n<=MAX_N) ? '#7dff9c' : '#ff7a7a';
+}
+$('names').addEventListener('input', ()=>{ updateCount(); $('menu-error').textContent=''; });
+$('clear-btn').onclick = ()=>{ $('names').value=''; updateCount(); };
+$('rand-btn').onclick = ()=>{
+  const arr=[]; for(let i=0;i<10;i++) arr.push('참가자'+(i+1));
+  $('names').value = arr.join('\n'); updateCount(); $('menu-error').textContent='';
+};
+updateCount();
+
+$('start-btn').onclick = ()=>{
+  const names = parseNames($('names').value);
+  if(names.length < MIN_N){ $('menu-error').textContent='❌ 참가자를 최소 1명 이상 입력하세요.'; return; }
+  if(names.length > MAX_N){ $('menu-error').textContent='❌ 참가자는 최대 '+MAX_N+'명까지 가능합니다. (현재 '+names.length+'명)'; return; }
+  audioInit(); if(AudioSys.ctx&&AudioSys.ctx.state==='suspended')AudioSys.ctx.resume();
+  $('menu').style.display='none';
+  if(document.activeElement) document.activeElement.blur();
+  startGame(names, $('pmode').checked);
+};
+$('abort-btn').onclick = backToMenu;
+$('again-btn').onclick = ()=>{ $('results').style.display='none'; backToMenu(); };
+
+function backToMenu(){
+  cleanupGame();
+  $('hud').style.display='none'; $('countdown').style.display='none';
+  $('results').style.display='none'; $('finish-flash').className='';
+  $('menu').style.display='flex'; updateCount();
+}
+
+/* ================= 3D 전역 ================= */
+let renderer, scene, camera, rafId=null, running=false, raceStarted=false;
+let samples=[], perps=[], startIdx=0, endIdx=0, SAMPLE_LEN=0, lapLenTotal=0;
+let trackCenter=new THREE.Vector3();
+let karts=[], itemBoxes=[], bananas=[], projectiles=[], boosts=[], effects=[], goalTanV=null;
+let gantryLights=[];
+let playerMode=false, playerKart=null;
+let raceTime=0, lastT=0, camMode=0, zoom=1, allFinished=false, finishOrder=[];
+let keys={}, countdownTimer=null, cdPhase=0;
+
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
+function fmt(t){ const m=Math.floor(t/60), s=t-m*60; return m>0?(m+':'+s.toFixed(2).padStart(5,'0')):s.toFixed(2); }
+function escapeHtml(s){ return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ---------- 캔버스 텍스트 ---------- */
+function textCanvas(text,w,h,bg,font,color){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const x=c.getContext('2d');
+  if(bg){ x.fillStyle=bg; x.beginPath();
+    if(x.roundRect) x.roundRect(4,4,w-8,h-8,14); else x.rect(4,4,w-8,h-8); x.fill(); }
+  x.font=font; x.fillStyle=color; x.textAlign='center'; x.textBaseline='middle';
+  x.fillText(text,w/2,h/2);
+  return c;
+}
+function makeNameSprite(name){
+  const tex=new THREE.CanvasTexture(textCanvas(name,512,128,'rgba(5,8,25,0.55)','bold 44px "Malgun Gothic",sans-serif','#fff'));
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,transparent:true}));
+  spr.scale.set(10,2.5,1); return spr;
+}
+function makeEmojiSprite(emoji){
+  const tex=new THREE.CanvasTexture(textCanvas(emoji,128,128,null,'96px serif','#fff'));
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,transparent:true}));
+  spr.scale.set(3,3,1); return spr;
+}
+function makeBanner(text){
+  const c=document.createElement('canvas'); c.width=1024; c.height=256;
+  const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,0,256);
+  g.addColorStop(0,'#1b2450'); g.addColorStop(1,'#0c1230');
+  x.fillStyle=g; x.fillRect(0,0,1024,256);
+  x.strokeStyle='#ffd76a'; x.lineWidth=10; x.strokeRect(8,8,1008,240);
+  let fs=140; x.font='bold '+fs+'px "Arial Black","Malgun Gothic",sans-serif';
+  while(x.measureText(text).width>960&&fs>36){ fs-=8; x.font='bold '+fs+'px "Arial Black","Malgun Gothic",sans-serif'; }
+  x.fillStyle='#ffd76a'; x.textAlign='center'; x.textBaseline='middle';
+  x.fillText(text,512,132);
+  const tex=new THREE.CanvasTexture(c);
+  return new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF*2+10,6),
+    new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));
+}
+
+/* ---------- 리본(도로 스트립) ---------- */
+function radialGlowCanvas(){
+  const c=document.createElement('canvas');c.width=c.height=64;
+  const x=c.getContext('2d');
+  const g=x.createRadialGradient(32,32,2,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle=g;x.fillRect(0,0,64,64);
+  return c;
+}
+/* ================= 사운드 엔진 (WebAudio) ================= */
+const AudioSys={ctx:null,master:null,musicGain:null,sfxGain:null,eng:null,engGain:null,engFilter:null,muted:false};
+const Music={
+  step:0,timer:null,next:0,
+  bass:[0,0,7,0, 3,0,7,0, 5,0,5,7, 3,0,7,10],
+  arp:[12,15,19,24, 19,15,12,15, 17,19,22,24, 19,17,15,12],
+  start(){ if(!AudioSys.ctx||this.timer)return; this.step=0; this.next=AudioSys.ctx.currentTime+0.08; this.timer=setInterval(()=>this.tick(),100); },
+  stop(){ if(this.timer){clearInterval(this.timer); this.timer=null;} },
+  tick(){
+    const c=AudioSys.ctx; if(!c)return;
+    while(this.next<c.currentTime+0.35){
+      this.play(this.step,this.next); this.next+=0.152; this.step++;
+    }
+  },
+  play(step,t){
+    const c=AudioSys.ctx;
+    const s16=step%16, bar=Math.floor(step/16)%4;
+    const root=45+((bar===2)?-2:bar===3?-4:0); // A2(110Hz) 기준 코드 진행
+    const hz=n=>440*Math.pow(2,(n-69)/12);
+    // 베이스
+    if(s16%2===0){
+      const semi=this.bass[s16];
+      this.osc(hz(root+semi),t,0.18,'sawtooth',0.22,AudioSys.musicGain,520);
+    }
+    // 킥
+    if(s16%4===0){
+      const o=c.createOscillator(),g=c.createGain();
+      o.type='sine'; o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(45,t+0.12);
+      g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.18);
+      o.connect(g); g.connect(AudioSys.musicGain); o.start(t); o.stop(t+0.2);
+    }
+    // 하이햇
+    if(s16%2===1){
+      const len=0.04,buf=c.createBuffer(1,c.sampleRate*len,c.sampleRate),d=buf.getChannelData(0);
+      for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
+      const src=c.createBufferSource(); src.buffer=buf;
+      const f=c.createBiquadFilter(); f.type='highpass'; f.frequency.value=6000;
+      const g=c.createGain(); g.gain.value=0.12;
+      src.connect(f); f.connect(g); g.connect(AudioSys.musicGain); src.start(t);
+    }
+    // 아르페지오 멜로디 (8분음표)
+    if(s16%2===0){
+      const idx=(s16/2)|0;
+      const semi=this.arp[(idx+bar*2)%this.arp.length];
+      this.osc(hz(root+12+semi),t,0.15,'square',0.09,AudioSys.musicGain,3200);
+    }
+    //_pad 코드 (마디 첫박)
+    if(s16===0){
+      [0,7,12].forEach(iv=>this.osc(hz(root+iv)*2,t,0.55,'triangle',0.045,AudioSys.musicGain,1800));
+    }
+  },
+  osc(freq,t,dur,type,vol,dest,filterFreq){
+    const c=AudioSys.ctx;
+    const o=c.createOscillator(),g=c.createGain();
+    o.type=type; o.frequency.setValueAtTime(freq,t);
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.linearRampToValueAtTime(vol,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    let node=g;
+    if(filterFreq){ const f=c.createBiquadFilter(); f.type='lowpass'; f.frequency.value=filterFreq; o.connect(f); f.connect(g); }
+    else o.connect(g);
+    g.connect(dest); o.start(t); o.stop(t+dur+0.05);
+  }
+};
+function tone(freq,dur,type,vol){ if(!AudioSys.ctx)return; Music.osc(freq,AudioSys.ctx.currentTime,dur,type||'square',vol||0.2,AudioSys.sfxGain); }
+function noiseBurst(dur,vol,freq,type){
+  const c=AudioSys.ctx; if(!c)return;
+  const len=Math.max(1,(c.sampleRate*dur)|0),buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=c.createBufferSource(); src.buffer=buf;
+  const f=c.createBiquadFilter(); f.type=type||'lowpass'; f.frequency.value=freq||1000;
+  const g=c.createGain(); g.gain.value=vol;
+  src.connect(f); f.connect(g); g.connect(AudioSys.sfxGain); src.start();
+}
+function audioInit(){
+  if(AudioSys.ctx)return;
+  const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return;
+  AudioSys.ctx=new AC();
+  AudioSys.master=AudioSys.ctx.createGain(); AudioSys.master.gain.value=0.9;
+  AudioSys.master.connect(AudioSys.ctx.destination);
+  AudioSys.musicGain=AudioSys.ctx.createGain(); AudioSys.musicGain.gain.value=0.5; AudioSys.musicGain.connect(AudioSys.master);
+  AudioSys.sfxGain=AudioSys.ctx.createGain(); AudioSys.sfxGain.gain.value=0.9; AudioSys.sfxGain.connect(AudioSys.master);
+}
+function sfxBeep(){ tone(660,0.18,'square',0.3); }
+AudioSys.engineUpdate=function(load){ if(!AudioSys.eng)return; AudioSys.eng.frequency.value=50+load*70; AudioSys.engFilter.frequency.value=250+load*900; AudioSys.engGain.gain.value=0.06+load*0.07; };
+function sfxGo(){
+  if(!AudioSys.ctx)return;
+  tone(880,0.12,'square',0.35);
+  const t=AudioSys.ctx.currentTime;
+  Music.osc(1174,t+0.02,0.3,'square',0.3,AudioSys.sfxGain,4000);
+  noiseBurst(0.3,0.25,3000,'highpass');
+}
+function sfxPickup(){ if(!AudioSys.ctx)return; const t=AudioSys.ctx.currentTime; Music.osc(880,t,0.08,'sine',0.25,AudioSys.sfxGain); Music.osc(1320,t+0.08,0.12,'sine',0.25,AudioSys.sfxGain); }
+function sfxBoost(){ if(!AudioSys.ctx)return; const c=AudioSys.ctx,t=c.currentTime; const o=c.createOscillator(),g=c.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(220,t); o.frequency.exponentialRampToValueAtTime(1200,t+0.25); g.gain.setValueAtTime(0.2,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.3); o.connect(g); g.connect(AudioSys.sfxGain); o.start(t); o.stop(t+0.32); }
+function sfxSlip(){ if(!AudioSys.ctx)return; const c=AudioSys.ctx,t=c.currentTime; const o=c.createOscillator(),g=c.createGain(); o.type='sine'; o.frequency.setValueAtTime(700,t); o.frequency.exponentialRampToValueAtTime(120,t+0.45); g.gain.setValueAtTime(0.28,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.5); o.connect(g); g.connect(AudioSys.sfxGain); o.start(t); o.stop(t+0.52); }
+function sfxSplash(){ noiseBurst(0.4,0.4,900,'bandpass'); } /* 물 소리 */
+function sfxRocket(){ if(!AudioSys.ctx)return; noiseBurst(0.35,0.3,2000,'bandpass'); tone(180,0.3,'sawtooth',0.2); }
+function sfxExplode(){ noiseBurst(0.5,0.55,300,'lowpass'); if(AudioSys.ctx){const t=AudioSys.ctx.currentTime; const o=AudioSys.ctx.createOscillator(),g=AudioSys.ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(90,t); o.frequency.exponentialRampToValueAtTime(35,t+0.4); g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.45); o.connect(g); g.connect(AudioSys.sfxGain); o.start(t); o.stop(t+0.5);} }
+function sfxFanfare(){
+  if(!AudioSys.ctx)return;
+  const t=AudioSys.ctx.currentTime;
+  [523,659,784,1047].forEach((f,i)=>Music.osc(f,t+i*0.14,0.3,'square',0.3,AudioSys.sfxGain,5000));
+}
+function startEngine(){
+  const c=AudioSys.ctx; if(!c||AudioSys.eng)return;
+  const o=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter();
+  o.type='sawtooth'; o.frequency.value=55;
+  f.type='lowpass'; f.frequency.value=300; f.Q.value=4;
+  g.gain.value=0.0;
+  o.connect(f); f.connect(g); g.connect(AudioSys.master); o.start();
+  AudioSys.eng=o; AudioSys.engGain=g; AudioSys.engFilter=f;
+}
+function engineUpdate(load){ if(!AudioSys.eng)return; AudioSys.eng.frequency.value=50+load*70; AudioSys.engFilter.frequency.value=250+load*900; AudioSys.engGain.gain.value=0.06+load*0.07; }
+function stopEngine(){ if(AudioSys.eng){ try{AudioSys.eng.stop();}catch(e){} AudioSys.eng=null; AudioSys.engGain=null; AudioSys.engFilter=null; } }
+function toggleMute(){
+  AudioSys.muted=!AudioSys.muted;
+  if(AudioSys.master)AudioSys.master.gain.value=AudioSys.muted?0:0.9;
+}
+
+function ribbonMesh(idxs, latA, latB, y, colorFn){
+  const pos=[], col=[], idx=[];
+  for(let i=0;i<idxs.length;i++){
+    const s=samples[idxs[i]], p=perps[idxs[i]];
+    pos.push(s.x+p.x*latA, y, s.z+p.z*latA,  s.x+p.x*latB, y, s.z+p.z*latB);
+    const c=colorFn(i); col.push(c.r,c.g,c.b, c.r,c.g,c.b);
+    if(i<idxs.length-1){ const k=i*2; idx.push(k,k+1,k+2, k+1,k+3,k+2); }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
+  scene.add(m); return m;
+}
+function range(a,b){ const r=[]; for(let i=a;i<=b;i++)r.push(i); return r; }
+
+/* ---------- 카트 메시 ---------- */
+function makeKartMesh(colorHex){
+  const g=new THREE.Group();
+  const bodyMat=new THREE.MeshLambertMaterial({color:colorHex});
+  const darkMat=new THREE.MeshLambertMaterial({color:0x23252f});
+  const chromeMat=new THREE.MeshLambertMaterial({color:0xc4cbd6});
+  // 섀시 + 본체
+  const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.45,4.3),darkMat); chassis.position.y=0.42; g.add(chassis);
+  const body=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.8,3.4),bodyMat); body.position.y=0.95; g.add(body);
+  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.42,1.5),bodyMat); hood.position.set(0,0.82,2.0); g.add(hood);
+  const noseCone=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.75,1.1,4),bodyMat); noseCone.rotation.x=Math.PI/2; noseCone.position.set(0,0.62,2.9); g.add(noseCone);
+  // 프런트 범퍼 + 리어 스포일러
+  const bumper=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.28,0.3),chromeMat); bumper.position.set(0,0.5,2.85); g.add(bumper);
+  const wing=new THREE.Mesh(new THREE.BoxGeometry(2.7,0.12,0.75),bodyMat); wing.position.set(0,1.75,-1.95); g.add(wing);
+  [-1.1,1.1].forEach(x=>{const st=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.75,0.12),darkMat); st.position.set(x,1.35,-1.95); g.add(st);});
+  // 배기통
+  const ex=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.15,0.7,8),chromeMat); ex.rotation.x=Math.PI/2; ex.position.set(0.65,0.55,-2.05); g.add(ex);
+  // 드라이버
+  const driver=new THREE.Mesh(new THREE.SphereGeometry(0.5,10,10),new THREE.MeshLambertMaterial({color:0xffe0b0}));
+  driver.position.set(0,1.5,-0.3); g.add(driver);
+  const helmet=new THREE.Mesh(new THREE.SphereGeometry(0.55,10,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:colorHex}));
+  helmet.position.set(0,1.55,-0.3); g.add(helmet);
+  // 바퀴 + 허브캡
+  const wheelGeo=new THREE.CylinderGeometry(0.55,0.55,0.5,14);
+  const tireMat=new THREE.MeshLambertMaterial({color:0x141414});
+  const hubMat=new THREE.MeshLambertMaterial({color:0xdcdcdc});
+  [[-1.3,0.55,1.35],[1.3,0.55,1.35],[-1.3,0.55,-1.35],[1.3,0.55,-1.35]].forEach(p=>{
+    const w=new THREE.Mesh(wheelGeo,tireMat); w.rotation.z=Math.PI/2; w.position.set(p[0],p[1],p[2]); g.add(w);
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.54,8),hubMat); hub.rotation.z=Math.PI/2; hub.position.set(p[0],p[1],p[2]); g.add(hub);
+  });
+  // 그라운드 섀도
+  const shadow=new THREE.Mesh(new THREE.CircleGeometry(2.0,20),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.26,depthWrite:false}));
+  shadow.rotation.x=-Math.PI/2; shadow.position.y=0.06; g.add(shadow);
+  return g;
+}
+
+/* ================= 랜덤 맵(포장도로 레이스맵) ================= */
+const SKY_PALETTES=[
+  {sky:0x87ceeb, fog:0xcfe8ff, ground:0x4caf50, name:'푸른 초원'},
+  {sky:0xff9a56, fog:0xffc48a, ground:0x8a9a5b, name:'석양 사바나'},
+  {sky:0x2b1b4d, fog:0x4a3577, ground:0x3d5a4a, name:'보라색 밤'},
+  {sky:0xffd1dc, fog:0xffe4ec, ground:0x7cb06f, name:'벚꽃 낙원'},
+  {sky:0x0d1b2a, fog:0x1b3a4b, ground:0x2f4858, name:'심야 네온'},
+  {sky:0xbde0fe, fog:0xe0f0ff, ground:0xe8d5a3, name:'사막 오아시스'},
+  {sky:0x9ad0ec, fog:0xd6ecf5, ground:0x9ac4aa, name:'안개 계곡'},
+  {sky:0x5d3a8a, fog:0x8657b5, ground:0x37474f, name:'크리스탈 골짜기'},
+];
+
+function buildTrack(){
+  const pal=pick(SKY_PALETTES);
+  lastThemeName=pal.name;
+  scene.background=new THREE.Color(pal.sky);
+  scene.fog=new THREE.Fog(pal.fog,200,1500);
+
+  /* --- 도로 중심선: 닫힌 서킷 (조화함수 노이즈 서킷, 도로는 끝없이 이어짐) --- */
+  const nC=Math.round(rnd(16,22)), R=rnd(160,215);
+  const h1=pick([1,2]), p1=rnd(0,Math.PI*2), a1=rnd(20,60);
+  const h2=pick([2,3,4,5]), p2=rnd(0,Math.PI*2), a2=rnd(10,35);
+  const pts=[];
+  for(let k=0;k<nC;k++){
+    const a=(k/nC)*Math.PI*2;
+    const rr=R + a1*Math.sin(a*h1+p1) + a2*Math.sin(a*h2+p2) + rnd(-8,8);
+    pts.push(new THREE.Vector3(Math.cos(a)*rr,0,Math.sin(a)*rr));
+  }
+  const curve=new THREE.CatmullRomCurve3(pts,true,'catmullrom',0.5);
+  SAMPLE_LEN=520;
+  samples=curve.getSpacedPoints(SAMPLE_LEN);
+  lapLenTotal=curve.getLength(); // 1랩(서킷 한 바퀴) 길이 — 경기 시간(30초+) 보장용
+  // 서킷 중심점(탑뷰 카메라용)
+  trackCenter.set(0,0,0);
+  for(let i=0;i<SAMPLE_LEN;i++){ trackCenter.x+=samples[i].x; trackCenter.z+=samples[i].z; }
+  trackCenter.multiplyScalar(1/SAMPLE_LEN);
+  perps=samples.map((p,i)=>{
+    const a=samples[Math.max(0,i-1)], b=samples[Math.min(SAMPLE_LEN,i+1)];
+    const t=new THREE.Vector3(b.x-a.x,0,b.z-a.z).normalize();
+    return new THREE.Vector3(-t.z,0,t.x);
+  });
+  startIdx=Math.min(70,Math.floor(SAMPLE_LEN*0.12)); // 출발/결승 라인(서킷의 한 지점)
+  endIdx=SAMPLE_LEN; // 닫힌 서킷: endIdx ≡ 0 ≡ 시작점
+
+  /* --- 바닥 & 경계 산 --- */
+  const ground=new THREE.Mesh(new THREE.CircleGeometry(1100,48),new THREE.MeshLambertMaterial({color:pal.ground}));
+  ground.rotation.x=-Math.PI/2; scene.add(ground);
+  for(let i=0;i<50;i++){
+    const r=rnd(10,45);
+    const patch=new THREE.Mesh(new THREE.CircleGeometry(r,14),
+      new THREE.MeshLambertMaterial({color:new THREE.Color(pal.ground).offsetHSL(rnd(-.06,.06),rnd(-.1,.1),rnd(-.08,.08))}));
+    patch.rotation.x=-Math.PI/2;
+    const a=rnd(0,Math.PI*2), dist=rnd(30,900);
+    patch.position.set(Math.cos(a)*dist,0.04,Math.sin(a)*dist);
+    scene.add(patch);
+  }
+  for(let i=0;i<44;i++){
+    const a=(i/44)*Math.PI*2, dist=rnd(920,1000), h=rnd(40,110);
+    const m=new THREE.Mesh(new THREE.ConeGeometry(rnd(25,45),h,6),
+      new THREE.MeshLambertMaterial({color:new THREE.Color(pal.ground).multiplyScalar(rnd(.5,.8))}));
+    m.position.set(Math.cos(a)*dist,h/2-2,Math.sin(a)*dist);
+    scene.add(m);
+  }
+
+  /* --- 포장도로 리본: 아스팔트 + 흰 라인 + 빨/백 커브 --- */
+  const all=range(0,SAMPLE_LEN);
+  ribbonMesh(all,-ROAD_HALF,ROAD_HALF,0.12,()=>new THREE.Color(0x3c3c46).offsetHSL(0,0,rnd(-.03,.03)));
+  const white=new THREE.Color(0xf2f2f2);
+  ribbonMesh(all, ROAD_HALF-0.8, ROAD_HALF-0.15, 0.16,()=>white);
+  ribbonMesh(all,-(ROAD_HALF-0.15),-(ROAD_HALF-0.8), 0.16,()=>white);
+  const dash=[];for(let i=startIdx+4;i<endIdx-4;i+=9){for(let j=i;j<i+4;j++)dash.push(j);}
+  ribbonMesh(dash,-0.35,0.35,0.18,()=>new THREE.Color(0xd9d9d9)); // 중앙 파선
+  const redC=new THREE.Color(0xd64541);
+  ribbonMesh(all, ROAD_HALF, ROAD_HALF+1.3, 0.2, i=>(Math.floor(i/3)%2?redC:white));
+  ribbonMesh(all,-(ROAD_HALF+1.3),-ROAD_HALF, 0.2, i=>(Math.floor(i/3)%2?redC:white));
+  ribbonMesh(range(startIdx-3,startIdx+3), -ROAD_HALF, ROAD_HALF, 0.22, i=>(i%2?new THREE.Color(0x111111):white)); // 체크무늬 출발/결승 라인
+
+  /* --- 게이트: START / GOAL --- */
+  function buildGate(idx,label){
+    const a=samples[Math.max(0,idx-1)], b=samples[Math.min(SAMPLE_LEN,idx+1)];
+    const t=new THREE.Vector3(b.x-a.x,0,b.z-a.z).normalize();
+    const p=perps[idx], s=samples[idx];
+    const poleMat=new THREE.MeshLambertMaterial({color:0xccccdd});
+    [1,-1].forEach(sd=>{
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.8,14,8),poleMat);
+      pole.position.set(s.x+p.x*sd*(ROAD_HALF+2.5),7,s.z+p.z*sd*(ROAD_HALF+2.5));
+      scene.add(pole);
+    });
+    const banner=makeBanner(label);
+    banner.position.set(s.x,13.5,s.z);
+    banner.lookAt(s.x-t.x*20,13.5,s.z-t.z*20);
+    scene.add(banner);
+  }
+  buildGate(startIdx,'🏁 START / FINISH');
+
+  /* --- 스타트 게이트 시그널 라이트 (카운트다운과 동기화) --- */
+  gantryLights=[];
+  {
+    const s=samples[startIdx],p=perps[startIdx];
+    const a=samples[Math.max(0,startIdx-2)],b=samples[Math.min(SAMPLE_LEN,startIdx+2)];
+    const t=new THREE.Vector3(b.x-a.x,0,b.z-a.z).normalize();
+    for(let i=0;i<3;i++){
+      const mat=new THREE.MeshBasicMaterial({color:0x331111});
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.6,10,10),mat);
+      m.position.set(s.x-t.x*1.8+p.x*(i-1)*4.5,13.5,s.z-t.z*1.8+p.z*(i-1)*4.5);
+      scene.add(m);gantryLights.push(mat);
+    }
+  }
+
+  /* --- 도로변 장식 (디테일 소품) --- */
+  const glowTex=new THREE.CanvasTexture(radialGlowCanvas());
+  const glowSpriteMat=new THREE.SpriteMaterial({map:glowTex,color:0xffe9a0,transparent:true,opacity:0.65,blending:THREE.AdditiveBlending,depthWrite:false});
+  function makeTree(x,z,sc){
+    const g=new THREE.Group();
+    const trunkH=2.4*sc;
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.24*sc,0.42*sc,trunkH,7),new THREE.MeshLambertMaterial({color:new THREE.Color(0x6b4a2b).offsetHSL(0,0,rnd(-.06,.06))}));
+    trunk.position.y=trunkH/2;g.add(trunk);
+    const hue=new THREE.Color().setHSL(rnd(.2,.46),rnd(.45,.8),rnd(.3,.52));
+    const layers=Math.random()<.5?2:3;
+    for(let l=0;l<layers;l++){
+      const r=(2.7-l*0.65)*sc,h=(3.4-l*0.4)*sc;
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(r,h,9),new THREE.MeshLambertMaterial({color:hue.clone().offsetHSL(0,0,l*0.06)}));
+      cone.position.y=trunkH+h*0.38+l*h*0.5;g.add(cone);
+    }
+    g.position.set(x,0,z);g.rotation.y=rnd(0,6.28);scene.add(g);
+  }
+  function makeRock(x,z){
+    const sc=rnd(1.2,3.8);
+    const geo=new THREE.DodecahedronGeometry(sc,0);
+    const pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++)pos.setXYZ(i,pos.getX(i)*rnd(.8,1.2),pos.getY(i)*rnd(.6,1),pos.getZ(i)*rnd(.8,1.2));
+    geo.computeVertexNormals();
+    const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:new THREE.Color(0x8d8d8d).offsetHSL(rnd(-.04,.04),rnd(-.12,.06),rnd(-.2,.06)),flatShading:true}));
+    m.position.set(x,sc*0.5,z);m.rotation.y=rnd(0,6.28);scene.add(m);
+  }
+  function makeCrystal(x,z){
+    const sc=rnd(1.6,3.6);
+    const col=new THREE.Color().setHSL(rnd(0,1),.85,.6);
+    const m=new THREE.Mesh(new THREE.OctahedronGeometry(sc,0),new THREE.MeshLambertMaterial({color:col,emissive:col.clone().multiplyScalar(.4)}));
+    m.scale.set(1,rnd(1.5,2.4),1);m.position.set(x,sc*0.9,z);m.rotation.y=rnd(0,6.28);scene.add(m);
+    const halo=new THREE.Sprite(glowSpriteMat);halo.scale.set(5,5,1);halo.position.set(x,sc*1.2,z);scene.add(halo);
+  }
+  for(let i=0;i<190;i++){
+    const idx=Math.floor(rnd(0,SAMPLE_LEN));
+    const side=Math.random()<.5?1:-1;
+    const lat=(ROAD_HALF+rnd(4,80))*side;
+    const s=samples[idx],p=perps[idx];
+    const x=s.x+p.x*lat,z=s.z+p.z*lat;
+    const kind=i%4;
+    if(kind<2)makeTree(x,z,rnd(.7,1.6));
+    else if(kind===2)makeRock(x,z);
+    else makeCrystal(x,z);
+  }
+  /* --- 타이어 배리어 (커브 바깥쪽) --- */
+  {
+    const tireGeo=new THREE.TorusGeometry(0.85,0.32,8,14);
+    const tireMatA=new THREE.MeshLambertMaterial({color:0xe8e8e8});
+    const tireMatB=new THREE.MeshLambertMaterial({color:0xd0342c});
+    for(let i=startIdx+20;i<endIdx-20;i+=Math.floor(rnd(30,55))){
+      const side=Math.random()<.5?1:-1;
+      const s=samples[i],p=perps[i];
+      const a=samples[Math.max(0,i-1)],b=samples[Math.min(SAMPLE_LEN,i+1)];
+      const t=new THREE.Vector3(b.x-a.x,0,b.z-a.z).normalize();
+      const cx=s.x+p.x*(ROAD_HALF+2.4)*side,cz=s.z+p.z*(ROAD_HALF+2.4)*side;
+      for(let k=0;k<5;k++){
+        const m=new THREE.Mesh(tireGeo,k%2?tireMatA:tireMatB);
+        m.rotation.x=-Math.PI/2;
+        m.position.set(cx+t.x*(k-2)*1.8,0.42,cz+t.z*(k-2)*1.8);
+        scene.add(m);
+      }
+    }
+  }
+  /* --- 가로등 --- */
+  for(let i=startIdx;i<endIdx;i+=Math.floor(rnd(26,40))){
+    const side=(Math.floor(i/30)%2?1:-1);
+    const s=samples[i],p=perps[i];
+    const x=s.x+p.x*(ROAD_HALF+3.4)*side,z=s.z+p.z*(ROAD_HALF+3.4)*side;
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.18,7.5,6),new THREE.MeshLambertMaterial({color:0x8f96a3}));
+    pole.position.set(x,3.75,z);scene.add(pole);
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.42,8,8),new THREE.MeshBasicMaterial({color:0xffe9a0}));
+    lamp.position.set(x,7.6,z);scene.add(lamp);
+    const halo=new THREE.Sprite(glowSpriteMat);halo.scale.set(3.2,3.2,1);halo.position.set(x,7.6,z);scene.add(halo);
+  }
+  /* --- 출발 스트레이트 깃발 --- */
+  const flagColors=[0xe74c3c,0xf7f7f7,0x3498db,0xf1c40f,0x2ecc71];
+  for(let i=startIdx-16;i<startIdx+56;i+=8){
+    const idx=((i%SAMPLE_LEN)+SAMPLE_LEN)%SAMPLE_LEN;
+    const s=samples[idx],p=perps[idx];
+    [1,-1].forEach(sd=>{
+      const x=s.x+p.x*(ROAD_HALF+1.6)*sd,z=s.z+p.z*(ROAD_HALF+1.6)*sd;
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,3.6,5),new THREE.MeshLambertMaterial({color:0xd8d8e0}));
+      pole.position.set(x,1.8,z);scene.add(pole);
+      const flag=new THREE.Mesh(new THREE.PlaneGeometry(1.15,0.75),new THREE.MeshLambertMaterial({color:flagColors[(Math.abs(i)/8|0)%flagColors.length],side:THREE.DoubleSide}));
+      flag.position.set(x,3.25,z);flag.rotation.y=rnd(0,6.28);scene.add(flag);
+    });
+  }
+  /* --- 관중석 (InstancedMesh 군중) --- */
+  function makeGrandstand(idx,side){
+    const g=new THREE.Group();
+    const len=46,tiers=4;
+    for(let t=0;t<tiers;t++){
+      const step=new THREE.Mesh(new THREE.BoxGeometry(len,0.9,2.4),new THREE.MeshLambertMaterial({color:t%2?0x7f8798:0x939bad}));
+      step.position.set(0,0.45+t*0.9,-2.4-t*2.4);g.add(step);
+    }
+    const crowdCols=[0xe74c3c,0x3498db,0xf1c40f,0x2ecc71,0x9b59b6,0xffffff,0xe67e22];
+    const per=Math.ceil(220/tiers);
+    const inst=new THREE.InstancedMesh(new THREE.BoxGeometry(0.45,0.65,0.4),new THREE.MeshLambertMaterial(),220);
+    const mtx=new THREE.Matrix4(),col=new THREE.Color();
+    for(let i=0;i<220;i++){
+      const t=Math.floor(i/per);
+      const lx=-len/2+(i%per)*(len/per)+rnd(-0.25,0.25);
+      mtx.setPosition(lx,1.3+t*0.9,-2.4-t*2.4+rnd(-0.2,0.2));
+      inst.setMatrixAt(i,mtx);
+      inst.setColorAt(i,col.setHex(crowdCols[i%crowdCols.length]));
+    }
+    inst.instanceMatrix.needsUpdate=true;if(inst.instanceColor)inst.instanceColor.needsUpdate=true;
+    g.add(inst);
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(len+3,0.35,11),new THREE.MeshLambertMaterial({color:0x2c3550}));
+    roof.position.set(0,6.4,-6);g.add(roof);
+    [[-len/2+2,-11],[len/2-2,-11],[-len/2+2,-1],[len/2-2,-1]].forEach(pp=>{
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,6.6,6),new THREE.MeshLambertMaterial({color:0x6d7484}));
+      post.position.set(pp[0],3.3,pp[1]);g.add(post);
+    });
+    const s=samples[idx],p=perps[idx];
+    const a=samples[Math.max(0,idx-1)],b=samples[Math.min(SAMPLE_LEN,idx+1)];
+    const t=new THREE.Vector3(b.x-a.x,0,b.z-a.z).normalize();
+    g.position.set(s.x+p.x*(ROAD_HALF+9)*side,0,s.z+p.z*(ROAD_HALF+9)*side);
+    g.rotation.y=Math.atan2(t.x,t.z);
+    scene.add(g);
+  }
+  makeGrandstand(startIdx+4,1);makeGrandstand(startIdx+4,-1);
+  makeGrandstand(Math.floor(SAMPLE_LEN*0.55),Math.random()<.5?1:-1);
+
+  /* --- 아이템 박스 (?) --- */
+  const qTex=new THREE.CanvasTexture(textCanvas('?',128,128,'rgba(255,215,106,0.92)','bold 96px Arial','#222'));
+  const qMat=new THREE.MeshBasicMaterial({map:qTex,transparent:true});
+  const nClusters=Math.round(rnd(10,18));
+  for(let c=0;c<nClusters;c++){
+    const idx=Math.floor(rnd(startIdx+25,endIdx-25));
+    const lanes=Math.random()<.5?[-5,0,5]:[pick([-5,0,5])];
+    lanes.forEach(l=>{
+      const s=samples[idx], p=perps[idx];
+      const m=new THREE.Mesh(new THREE.BoxGeometry(2.2,2.2,2.2),qMat);
+      m.position.set(s.x+p.x*l,1.6,s.z+p.z*l);
+      scene.add(m);
+      const halo=new THREE.Sprite(glowSpriteMat);halo.scale.set(6.5,6.5,1);m.add(halo);
+      itemBoxes.push({x:m.position.x,z:m.position.z,cool:0,mesh:m});
+    });
+  }
+
+  /* --- 부스트 스트립 --- */
+  const nB=Math.round(rnd(6,10));
+  for(let i=0;i<nB;i++){
+    const i0=Math.floor(rnd(startIdx+10,endIdx-14));
+    const lo=rnd(-6,4);
+    const m=ribbonMesh(range(i0,i0+4),lo,lo+5,0.24,()=>new THREE.Color(0x2ecc71));
+    const glow=ribbonMesh(range(i0,i0+4),lo-0.7,lo+5.7,0.3,()=>new THREE.Color(0xaaff66));
+    glow.material=new THREE.MeshBasicMaterial({color:0x9dff57,transparent:true,opacity:0.4,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+    boosts.push({i0,i1:i0+4,lo,hi:lo+5,mesh:m,glow});
+  }
+
+  /* --- 조명 --- */
+  scene.add(new THREE.HemisphereLight(0xffffff,0x44506a,0.75));
+  const sun=new THREE.DirectionalLight(0xfff2d0,0.85); sun.position.set(300,400,150); scene.add(sun);
+
+  return {pal, totalLen:Math.round(curve.getLength())};
+}
+
+/* ================= 카트 ================= */
+const KART_COLORS=[0xe74c3c,0x3498db,0x2ecc71,0xf1c40f,0x9b59b6,0xe67e22,0x1abc9c,0xfd79a8,0x5dade2,0x58d68d];
+
+class Kart{
+  constructor(name,idx,isPlayer){
+    this.name=name; this.idx=idx; this.isPlayer=!!isPlayer;
+    this.baseSpeed=rnd(26,40);
+    this.skill=rnd(0.4,1.0);
+    this.laneBase=rnd(-4.5,4.5);
+    this.phase=rnd(0,Math.PI*2);
+    this.tIdx=0; this.latDist=0; this.traveled=0;
+    this.finished=false; this.finishTime=null;
+    this.boostT=0; this.slowT=0; this.spinT=0;
+    this.item=null; this.itemTimer=0; this.itemSprite=null;
+    this.speedCur=this.baseSpeed;
+
+    const row=Math.floor(idx/10), col=(idx%10)-4.5;
+    const gi=Math.max(2,startIdx-6-row*3);
+    this.tIdx=gi;
+    const s=samples[gi], p=perps[gi];
+    this.pos=new THREE.Vector3(s.x+p.x*col*1.85,0,s.z+p.z*col*1.85);
+    const a=samples[Math.max(0,gi-1)], b=samples[Math.min(SAMPLE_LEN,gi+1)];
+    this.heading=Math.atan2(b.x-a.x,b.z-a.z);
+
+    this.group=makeKartMesh(KART_COLORS[idx%KART_COLORS.length]);
+    this.group.position.copy(this.pos);
+    this.label=makeNameSprite(name); this.label.position.y=5; this.group.add(this.label);
+    if(this.isPlayer){
+      const crown=makeEmojiSprite('👑'); crown.position.y=7; this.group.add(crown);
+    }
+    scene.add(this.group);
+  }
+  get forward(){ return new THREE.Vector3(Math.sin(this.heading),0,Math.cos(this.heading)); }
+  get progress(){
+    if(this.finished) return 1;
+    return THREE.MathUtils.clamp(this.traveled/lapLenTotal,0,0.999);
+  }
+  forwardAlong(n){ const N=samples.length-1; return ((this.tIdx+n)%N+N)%N; }
+
+  findNearest(){
+    let best=this.tIdx,bd=Infinity;
+    const N=samples.length-1;
+    for(let o=-6;o<=26;o++){
+      const i=((this.tIdx+o)%N+N)%N; // 닫힌 서킷: 인덱스 랩어라운드 처리
+      const s=samples[i];
+      const dx=this.pos.x-s.x, dz=this.pos.z-s.z;
+      const d2=dx*dx+dz*dz;
+      if(d2<bd){bd=d2;best=i;}
+    }
+    this.tIdx=best;
+    const s=samples[best], p=perps[best];
+    this.latDist=(this.pos.x-s.x)*p.x+(this.pos.z-s.z)*p.z;
+  }
+
+  useItem(){
+    if(!this.item) return;
+    const type=this.item; this.setItem(null);
+    if(type==='banana'){
+      const b=this.pos.clone().add(this.forward.multiplyScalar(-5));
+      const m=new THREE.Mesh(new THREE.TorusGeometry(0.9,0.35,8,12,Math.PI),
+        new THREE.MeshLambertMaterial({color:0xffd700}));
+      m.rotation.x=-Math.PI/2; m.position.set(b.x,0.45,b.z); scene.add(m);
+      bananas.push({mesh:m,x:b.x,z:b.z,armT:0.8,owner:this});
+      feedLog('🍌 '+this.name+'님이 바나나 설치');
+    } else if(type==='water'){
+      const ti=this.forwardAlong(Math.round(rnd(26,34)));
+      const s=samples[ti], p=perps[ti];
+      const end=new THREE.Vector3(s.x+rnd(-3,3)*p.x,0,s.z+rnd(-3,3)*p.z);
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.8,10,10),new THREE.MeshLambertMaterial({color:0x3fa7ff}));
+      m.position.copy(this.pos); m.position.y=1; scene.add(m);
+      projectiles.push({type:'water',mesh:m,from:this.pos.clone(),end,t:0,dur:0.85,owner:this});
+      feedLog('💧 '+this.name+'님이 물폭탄 투척!');
+    } else {
+      const NN=samples.length-1;
+      let target=null,bt=Infinity;
+      for(const k of karts){ if(k!==this&&!k.finished){ const fd=((k.tIdx-this.tIdx)%NN+NN)%NN; if(fd>0&&fd<bt){bt=fd;target=k;} } }
+      const m=new THREE.Group();
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(0.6,2.2,8),new THREE.MeshLambertMaterial({color:0xe74c3c,emissive:0x551111}));
+      cone.rotation.x=Math.PI/2; m.add(cone);
+      const glow=new THREE.Mesh(new THREE.SphereGeometry(0.9,8,8),new THREE.MeshBasicMaterial({color:0xff8c42,transparent:true,opacity:.5}));
+      m.add(glow);
+      m.position.copy(this.pos); m.position.y=1; scene.add(m);
+      projectiles.push({type:'rocket',mesh:m,target,t:0,owner:this,dir:this.forward.clone()});
+      sfxRocket();
+      feedLog('🚀 '+this.name+'님이 로켓 발사!','bad');
+    }
+  }
+  setItem(type){
+    this.item=type;
+    if(this.itemSprite){ this.group.remove(this.itemSprite); this.itemSprite.material.map.dispose(); this.itemSprite=null; }
+    if(type){ this.itemSprite=makeEmojiSprite(ITEM_EMOJI[type]); this.itemSprite.position.y=3.6; this.group.add(this.itemSprite); }
+    if(this.isPlayer){
+      $('player-item').style.display=type?'block':'none';
+      $('player-item').innerHTML=type?(ITEM_EMOJI[type]+' <b>'+ITEM_NAME[type]+'</b> 보유 — Space 사용!'):'';
+    }
+  }
+
+  updateAI(dt,time){
+    // 결승 후에도 계속 주행(멈추지 않음) — 순위만 기록되고 경주는 이어감
+    if(this.spinT>0){ this.doSpin(dt); return; }
+    if(this.item){ this.itemTimer-=dt; if(this.itemTimer<=0) this.useItem(); }
+
+    this.findNearest();
+    const ti=this.forwardAlong(13);
+    const latT=this.laneBase+Math.sin(time*0.6+this.phase)*2.5;
+    const s=samples[ti], p=perps[ti];
+    const tx=s.x+p.x*latT, tz=s.z+p.z*latT;
+
+    let want=Math.atan2(tx-this.pos.x,tz-this.pos.z);
+    if(Math.abs(this.latDist)>ROAD_HALF+18){
+      const cs=samples[this.tIdx];
+      want=Math.atan2(cs.x-this.pos.x,cs.z-this.pos.z);
+    }
+    let cur=this.heading, diff=want-cur;
+    while(diff>Math.PI)diff-=Math.PI*2;
+    while(diff<-Math.PI)diff+=Math.PI*2;
+    const turnRate=2.8*(0.35+this.skill);
+    cur+=THREE.MathUtils.clamp(diff,-turnRate*dt,turnRate*dt);
+    this.heading=cur;
+
+    let sp=this.baseSpeed*(1+Math.sin(time*2.2+this.phase)*0.06);
+    if(Math.abs(this.latDist)>ROAD_HALF+1.2) sp*=0.5;
+    if(Math.abs(this.latDist)>ROAD_HALF+18) sp*=0.7;
+    if(this.boostT>0){ this.boostT-=dt; sp*=2.0; }
+    if(this.slowT>0){ this.slowT-=dt; sp*=0.32; }
+    this.move(sp*dt);
+    this.speedCur=sp;
+  }
+
+  updatePlayer(dt,time){
+    if(this.spinT>0){ this.doSpin(dt); return; }
+
+    const up=keys['ArrowUp']||keys['KeyW'], down=keys['ArrowDown']||keys['KeyS'];
+    const left=keys['ArrowLeft']||keys['KeyA'], right=keys['ArrowRight']||keys['KeyD'];
+    if(left) this.heading-=2.6*dt;
+    if(right) this.heading+=2.6*dt;
+
+    let target=this.baseSpeed*0.95;
+    if(up) target=this.baseSpeed*1.5;
+    if(down) target=this.baseSpeed*0.15;
+    this.speedCur+=(target-this.speedCur)*Math.min(1,dt*3);
+
+    let sp=this.speedCur;
+    if(Math.abs(this.latDist)>ROAD_HALF+1.2) sp*=0.55;
+    if(this.boostT>0){ this.boostT-=dt; sp*=2.0; }
+    if(this.slowT>0){ this.slowT-=dt; sp*=0.32; }
+    this.move(sp*dt);
+    this.speedCur=sp;
+  }
+
+  doSpin(dt){
+    this.spinT-=dt;
+    this.group.rotation.y+=13*dt;
+    const f=this.forward;
+    this.pos.x-=f.x*6*dt; this.pos.z-=f.z*6*dt;
+    this.group.position.set(this.pos.x,0,this.pos.z);
+    if(this.spinT<=0){ this.group.rotation.y=this.heading; }
+  }
+
+  move(step){
+    this.traveled+=step; // 누적 주행거리: 1랩 completes → 결승
+    this.pos.x+=Math.sin(this.heading)*step;
+    this.pos.z+=Math.cos(this.heading)*step;
+
+    for(const other of karts){
+      if(other===this) continue;
+      const ox=this.pos.x-other.pos.x, oz=this.pos.z-other.pos.z;
+      const d2=ox*ox+oz*oz;
+      if(d2<9&&d2>0.0001){
+        const dd=Math.sqrt(d2), push=(3-dd)*0.2;
+        this.pos.x+=ox/dd*push; this.pos.z+=oz/dd*push;
+      }
+    }
+    if(!this.item){
+      for(const b of itemBoxes){
+        if(b.cool>0) continue;
+        const dx=this.pos.x-b.x, dz=this.pos.z-b.z;
+        if(dx*dx+dz*dz<7.3){
+          b.cool=6; b.mesh.visible=false;
+          this.setItem(pick(ITEM_TYPES));
+          this.itemTimer=rnd(0.5,2.6);
+          if(this.isPlayer||Math.random()<0.08)sfxPickup();
+          if(this.isPlayer) feedLog('🎁 '+ITEM_NAME[this.item]+' 획득! (Space로 사용)','good');
+          break;
+        }
+      }
+    }
+    this.findNearest();
+    for(const bs of boosts){
+      if(this.tIdx>=bs.i0&&this.tIdx<=bs.i1&&this.latDist>bs.lo-2&&this.latDist<bs.hi+2){
+        if(this.boostT<=0){ this.boostT=1.35; if(this.isPlayer||Math.random()<0.1)sfxBoost(); if(this.isPlayer) feedLog('⚡ 부스트!','good'); }
+        break;
+      }
+    }
+    for(let i=bananas.length-1;i>=0;i--){
+      const bn=bananas[i];
+      if(bn.armT>0) continue;
+      const dx=this.pos.x-bn.x, dz=this.pos.z-bn.z;
+      if(dx*dx+dz*dz<3.2){
+        scene.remove(bn.mesh); bananas.splice(i,1);
+        this.spinT=1.3;
+        if(this.isPlayer||Math.random()<0.3)sfxSlip();
+        feedLog('🍌 '+this.name+'님이 바나나를 밟았습니다! 부전!','bad');
+        break;
+      }
+    }
+    this.group.position.set(this.pos.x,0,this.pos.z);
+    this.group.rotation.y=this.heading;
+
+    // 1랩(서킷 한 바퀴) 주행 완료 시 결승 처리 — 결승 후에도 카트는 계속 달림
+    if(!this.finished&&this.traveled>=lapLenTotal*0.985){
+      this.finished=true; this.finishTime=raceTime;
+      finishOrder.push(this);
+      this.declareFinish();
+      const need=Math.min(10,karts.length);
+      if(finishOrder.length>=need){ allFinished=true; setTimeout(showResults,1400); }
+    }
+  }
+  declareFinish(){
+    const rank=finishOrder.length;
+    if(rank===1)sfxFanfare(); else if(rank<=3)tone(784,0.25,'square',0.28);
+    const medal=rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':rank+'위';
+    const flash=$('finish-flash');
+    flash.textContent=medal+'  '+this.name;
+    flash.style.color=rank===1?'#ffd76a':rank<=3?'#cfe8ff':'#ffffff';
+    flash.className=''; void flash.offsetWidth; flash.className='show';
+    feedLog('🏁 '+this.name+' 결승 진입 — '+rank+'위 ('+fmt(this.finishTime)+'초)', rank<=3?'good':'');
+    updateBoard();
+  }
+}
+
+/* ================= 게임 루프 ================= */
+function startGame(names,isPlayerMode){
+  cleanupGame();
+  running=true; raceStarted=false; allFinished=false; finishOrder=[]; raceTime=0;
+  playerMode=isPlayerMode&&names.length>0; playerKart=null;
+  keys={};
+
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.domElement.id='game-canvas';
+  document.body.appendChild(renderer.domElement);
+
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.1,3000);
+
+  const meta=buildTrack();
+  Music.start();
+  karts=names.map((n,i)=>new Kart(n,i,playerMode&&i===0));
+  playerKart=playerMode?karts[0]:null;
+
+  $('hud').style.display='block';
+  $('feed').innerHTML='';
+  $('player-item').style.display='none';
+  $('controls-hint').textContent=playerMode
+    ? '←→↑↓(WASD) 조종 · Space 아이템 · C 카메라 전환 · M 음소거 · ESC 중단'
+    : 'C : 카메라 전환(추격/탑뷰) · 마우스 휠: 확대/축소 · M: 음소거 · ESC: 중단';
+  $('mapinfo').innerHTML='🗺️ <b>랜덤 서킷맵 (1랩)</b><br>테마: <b>'+meta.pal.name+'</b><br>서킷 길이: 약 '+meta.totalLen+'m · 참가자 '+names.length+'명';
+
+  addEventListener('resize',onResize);
+  addEventListener('keydown',onKeyDown);
+  addEventListener('keyup',onKeyUp);
+  addEventListener('wheel',onWheel,{passive:true});
+
+  const cd=$('countdown'); cd.style.display='flex';
+  const seq=['3','2','1','GO!'];
+  cdPhase=0; cd.textContent=seq[0];
+  countdownTimer=setInterval(()=>{
+    cdPhase++;
+    if(cdPhase>=seq.length){
+      clearInterval(countdownTimer); countdownTimer=null;
+      cd.style.display='none';
+      raceStarted=true; lastT=performance.now();
+      sfxGo(); startEngine();
+      gantryLights.forEach(mat=>mat.color.setHex(0x2ecc71));
+      feedLog('🏁 레이스 시작!','good');
+    } else {
+      cd.textContent=seq[cdPhase]; sfxBeep();
+      gantryLights.forEach((mat,i)=>mat.color.setHex(cdPhase>i?0xe74c3c:0x331111));
+    }
+  },800);
+
+  rafId=requestAnimationFrame(loop);
+}
+
+function onResize(){ if(renderer){ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight);} }
+function onKeyDown(e){
+  keys[e.code]=true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].indexOf(e.code)>=0&&running) e.preventDefault();
+  if(e.key==='Escape'&&running){ backToMenu(); return; }
+  if((e.key==='c'||e.key==='C')&&running){ camMode=1-camMode; return; }
+  if(e.key==='m'||e.key==='M'){ toggleMute(); return; }
+  if(e.code==='Space'&&running&&raceStarted&&!e.repeat&&playerKart){
+    if(playerKart.item) playerKart.useItem();
+    else feedLog('보유한 아이템이 없습니다. ? 박스를 지나가며 획득하세요!');
+  }
+}
+function onKeyUp(e){ keys[e.code]=false; }
+function onWheel(e){ zoom=THREE.MathUtils.clamp(zoom+(e.deltaY>0?0.1:-0.1),0.5,2.5); }
+
+function loop(now){
+  if(!running) return;
+  rafId=requestAnimationFrame(loop);
+  const dtRaw=(now-lastT)/1000; lastT=now;
+  const dt=Math.min(0.05,Math.max(0,dtRaw));
+
+  if(!raceStarted){
+    raceTime+=dt;
+    const t=raceTime;
+    const s=samples[startIdx];
+    camera.position.set(s.x+Math.cos(t*0.4)*45,20,s.z+Math.sin(t*0.4)*45);
+    camera.lookAt(s.x,2,s.z);
+    $('timer').textContent='0.00';
+    renderer.render(scene,camera);
+    return;
+  }
+  raceTime+=dt;
+  const time=raceTime;
+
+  for(const b of itemBoxes){
+    if(b.cool>0){ b.cool-=dt; if(b.cool<=0) b.mesh.visible=true; }
+    b.mesh.rotation.y+=dt*2; b.mesh.position.y=1.6+Math.sin(time*3+b.x)*0.25;
+  }
+  for(const k of karts){ if(k.isPlayer) k.updatePlayer(dt,time); else k.updateAI(dt,time); }
+  updateProjectiles(dt);
+  updateEffects(dt);
+  for(const bs of boosts){ if(bs.glow) bs.glow.material.opacity=0.3+0.22*Math.sin(time*5+bs.i0); }
+  if(AudioSys.eng&&((loop._e=(loop._e||0)+1)%4===0)){
+    let avg=0; for(const k of karts) avg+=k.speedCur;
+    AudioSys.engineUpdate(THREE.MathUtils.clamp((avg/Math.max(1,karts.length))/50,0,1));
+  }
+
+  $('timer').textContent=fmt(raceTime);
+  if((loop._n=(loop._n||0)+1)%10===0) updateBoard();
+
+  updateCamera();
+  renderer.render(scene,camera);
+}
+
+/* ---------- 투사체 ---------- */
+function updateProjectiles(dt){
+  for(let i=projectiles.length-1;i>=0;i--){
+    const pr=projectiles[i]; let dead=false;
+    if(pr.type==='water'){
+      pr.t+=dt/pr.dur;
+      const t=Math.min(1,pr.t);
+      pr.mesh.position.x=pr.from.x+(pr.end.x-pr.from.x)*t;
+      pr.mesh.position.z=pr.from.z+(pr.end.z-pr.from.z)*t;
+      pr.mesh.position.y=1+Math.sin(Math.PI*t)*8;
+      if(pr.t>=1){
+        dead=true;
+        spawnBurst(pr.end.clone().setY(1),0x3fa7ff,10);
+        let hit=0;
+        for(const k of karts){
+          if(k===pr.owner||k.finished) continue;
+          const dx=k.pos.x-pr.end.x, dz=k.pos.z-pr.end.z;
+          if(dx*dx+dz*dz<81){ k.slowT=2.4; hit++; }
+        }
+        sfxSplash();
+        feedLog(hit>0?('💧 물폭탄 적중! '+hit+'명 감속!'):'💧 물폭탄이 빗나갔습니다...','bad');
+      }
+    } else {
+      pr.t+=dt;
+      let tp=null;
+      if(pr.target&&!pr.target.finished) tp=pr.target.pos;
+      if(tp){
+        const dx=tp.x-pr.mesh.position.x, dz=tp.z-pr.mesh.position.z;
+        const dd=Math.hypot(dx,dz)||0.001;
+        pr.dir.set(pr.dir.x*0.85+dx/dd*0.15,0,pr.dir.z*0.85+dz/dd*0.15).normalize();
+        pr.mesh.position.x+=pr.dir.x*55*dt;
+        pr.mesh.position.z+=pr.dir.z*55*dt;
+        pr.mesh.rotation.y=Math.atan2(pr.dir.x,pr.dir.z);
+        if(dd<3.5){
+          dead=true;
+          pr.target.spinT=2.2; pr.target.slowT=1.5;
+          spawnBurst(pr.mesh.position.clone(),0xff8c42,14);
+          sfxExplode();
+          feedLog('🚀 로켓 명중! '+pr.target.name+'님이 회전 부전!','bad');
+        }
+      } else {
+        pr.mesh.position.x+=pr.dir.x*55*dt;
+        pr.mesh.position.z+=pr.dir.z*55*dt;
+      }
+      if(pr.t>5&&!dead){ dead=true; spawnBurst(pr.mesh.position.clone(),0xff8c42,8); feedLog('🚀 로켓이 적중하지 못했습니다...'); }
+    }
+    if(dead){ scene.remove(pr.mesh); projectiles.splice(i,1); }
+  }
+}
+
+/* ---------- 폭발 이펙트 ---------- */
+function spawnBurst(pos,colorHex,n){
+  const g=new THREE.Group();
+  for(let i=0;i<n;i++){
+    const m=new THREE.Mesh(new THREE.SphereGeometry(rnd(0.3,0.9),6,6),
+      new THREE.MeshBasicMaterial({color:colorHex,transparent:true,opacity:0.9}));
+    const a=rnd(0,Math.PI*2), sp=rnd(4,14);
+    m.userData.v=new THREE.Vector3(Math.cos(a)*sp,rnd(4,12),Math.sin(a)*sp);
+    m.position.copy(pos); g.add(m);
+  }
+  scene.add(g);
+  effects.push({group:g,t:0,dur:0.7});
+}
+function updateEffects(dt){
+  for(let i=effects.length-1;i>=0;i--){
+    const e=effects[i]; e.t+=dt;
+    const k=e.t/e.dur;
+    e.group.children.forEach(m=>{
+      m.position.addScaledVector(m.userData.v,dt);
+      m.userData.v.y-=22*dt;
+      m.material.opacity=Math.max(0,0.9*(1-k));
+      m.scale.setScalar(1+k*1.5);
+    });
+    if(e.t>=e.dur){
+      e.group.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});
+      scene.remove(e.group); effects.splice(i,1);
+    }
+  }
+}
+
+/* ---------- HUD ---------- */
+function feedLog(text,cls){
+  const feed=$('feed');
+  const row=document.createElement('div');
+  row.className='feed-row '+(cls||'');
+  row.textContent=text;
+  feed.appendChild(row);
+  while(feed.children.length>6) feed.removeChild(feed.firstChild);
+  setTimeout(()=>{ if(row.parentElement){ row.style.transition='opacity .5s'; row.style.opacity='0';
+    setTimeout(()=>{ if(row.parentElement) feed.removeChild(row); },500);} },5000);
+}
+function updateBoard(){
+  const ranked=[...karts].sort((a,b)=>{
+    if(a.finished&&b.finished) return a.finishTime-b.finishTime;
+    if(a.finished) return -1;
+    if(b.finished) return 1;
+    return b.progress-a.progress;
+  });
+  const top=ranked.slice(0,10);
+  $('board-rows').innerHTML=top.map((k,i)=>{
+    const pct=Math.round(k.progress*100);
+    const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1);
+    const it=k.item?ITEM_EMOJI[k.item]:'';
+    return '<div class="brow '+(k.finished?'fin':'')+(k.isPlayer?' me':'')+'">'+
+      '<span class="rk">'+medal+'</span>'+
+      '<span class="nm">'+escapeHtml(k.name)+(k.isPlayer?' 👑':'')+'</span>'+
+      '<span class="it">'+it+'</span>'+
+      '<span class="pg"><i style="width:'+pct+'%"></i></span></div>';
+  }).join('');
+}
+
+function updateCamera(){
+  let focus=playerKart;
+  if(!focus||focus.finished){
+    focus=null;
+    for(const k of karts){ if(!k.finished&&(!focus||k.progress>focus.progress)) focus=k; }
+    if(!focus) focus=karts.find(k=>!k.finished)||karts[0];
+  }
+  if(camMode===0){
+    const back=new THREE.Vector3(Math.sin(focus.heading),0,Math.cos(focus.heading));
+    const target=focus.group.position.clone().add(back.multiplyScalar(-22*zoom)).add(new THREE.Vector3(0,13*zoom,0));
+    camera.position.lerp(target,0.08);
+    camera.lookAt(focus.group.position.x,2,focus.group.position.z);
+  } else {
+    const target=new THREE.Vector3(trackCenter.x,430*zoom,trackCenter.z);
+    camera.position.lerp(target,0.06);
+    camera.lookAt(trackCenter.x,0,trackCenter.z);
+  }
+}
+
+/* ---------- 결과 ---------- */
+function showResults(){
+  if(!running) return;
+  running=false;
+  const top=finishOrder.slice(0,10);
+  const total=karts.length;
+  $('rs-title').textContent=total<=10?'🏆 최종 순위':'🏆 TOP 10 선발 결과';
+  $('rs-sub').textContent='참가자 '+total+'명 중 상위 '+top.length+'명 · 테마: '+lastThemeName+' · 경기 시간 '+fmt(raceTime)+'초';
+  $('rs-rows').innerHTML=top.map((k,i)=>{
+    const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'위';
+    return '<div class="rrow r'+(i+1)+'">'+
+      '<span class="medal">'+medal+'</span>'+
+      '<span class="rname">'+escapeHtml(k.name)+(k.isPlayer?' 👑':'')+'</span>'+
+      '<span class="rtime">'+fmt(k.finishTime)+'초</span></div>';
+  }).join('');
+  $('results').style.display='flex';
+}
+
+function cleanupGame(){
+  if(countdownTimer){ clearInterval(countdownTimer); countdownTimer=null; }
+  if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
+  running=false; raceStarted=false; allFinished=false;
+  if(scene){
+    scene.traverse(o=>{
+      if(o.geometry) o.geometry.dispose();
+      if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ if(m.map)m.map.dispose(); m.dispose(); }); }
+    });
+  }
+  if(renderer){ renderer.dispose(); if(renderer.domElement.parentElement) renderer.domElement.parentElement.removeChild(renderer.domElement); renderer=null; }
+  scene=null; camera=null;
+  karts=[]; itemBoxes=[]; bananas=[]; projectiles=[]; boosts=[]; effects=[]; samples=[]; perps=[]; finishOrder=[]; goalTanV=null;
+  gantryLights=[]; Music.stop(); stopEngine();
+  removeEventListener('resize',onResize); removeEventListener('keydown',onKeyDown);
+  removeEventListener('keyup',onKeyUp); removeEventListener('wheel',onWheel);
+}
+</script>
+</body>
+</html>
